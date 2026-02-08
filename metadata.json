@@ -1,0 +1,7 @@
+{
+  "name": "MolDesigner: AI Molecular Architect",
+  "description": "A high-end medicinal chemistry platform featuring voice-controlled molecular editing, RDKit integration, synthetic route analysis, and SAR-guided drug discovery.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
