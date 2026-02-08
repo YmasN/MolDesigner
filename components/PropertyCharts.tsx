@@ -4,10 +4,18 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { ChemicalAnalysis } from '../types';
 
 interface PropertyChartsProps {
-  analysis: ChemicalAnalysis;
+  analysis: ChemicalAnalysis | null;
 }
 
 const PropertyCharts: React.FC<PropertyChartsProps> = ({ analysis }) => {
+  if (!analysis) {
+    return (
+      <div className="bg-slate-900 p-6 rounded-xl border border-slate-700 shadow-lg h-64 flex items-center justify-center">
+        <p className="text-slate-500 italic">No property data available for rendering charts.</p>
+      </div>
+    );
+  }
+
   const data = [
     { name: 'MW', value: analysis.molecularProperties.mw, fill: '#6366f1', limit: 500 },
     { name: 'LogP', value: analysis.molecularProperties.logP, fill: '#8b5cf6', limit: 5 },

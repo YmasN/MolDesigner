@@ -43,12 +43,6 @@ export interface Project {
   similarityScore?: number;
 }
 
-export interface User {
-  id: string;
-  username: string;
-  projects: Project[];
-}
-
 export interface MoleculeState {
   smiles: string;
   analysis: ChemicalAnalysis | null;
@@ -68,4 +62,11 @@ export interface SearchState {
   query: string;
   results: Project[];
   isSubstructure: boolean;
+}
+
+// Added User interface to fix import error in AuthOverlay.tsx
+export interface User {
+  id: string;
+  username: string;
+  projects: Project[];
 }

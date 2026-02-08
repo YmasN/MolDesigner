@@ -1,14 +1,14 @@
 
 import React, { useState } from 'react';
-import { Project, User } from '../types';
+import { Project } from '../types';
 import { checkSubstructure, calculateSimilarity } from '../services/rdkitService';
 
 interface SearchPanelProps {
-  currentUser: User;
+  projects: Project[];
   onSelect: (project: Project) => void;
 }
 
-const SearchPanel: React.FC<SearchPanelProps> = ({ currentUser, onSelect }) => {
+const SearchPanel: React.FC<SearchPanelProps> = ({ projects, onSelect }) => {
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<'substructure' | 'similarity'>('substructure');
   const [results, setResults] = useState<Project[]>([]);
@@ -19,7 +19,7 @@ const SearchPanel: React.FC<SearchPanelProps> = ({ currentUser, onSelect }) => {
       return;
     }
 
-    let filtered = currentUser.projects.map(p => {
+    let filtered = projects.map(p => {
       if (mode === 'substructure') {
         const isMatch = checkSubstructure(p.smiles, query);
         return isMatch ? p : null;

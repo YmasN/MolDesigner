@@ -6,16 +6,15 @@ import VoiceInput from './components/VoiceInput';
 import AnalysisPanel from './components/AnalysisPanel';
 import SyntheticFlow from './components/SyntheticFlow';
 import PropertyCharts from './components/PropertyCharts';
-import AuthOverlay from './components/AuthOverlay';
 import FeedbackModal from './components/FeedbackModal';
 import SearchPanel from './components/SearchPanel';
 import { initRDKit } from './services/rdkitService';
 import { analyzeMolecule, processVoiceCommand } from './services/geminiService';
-import { MoleculeState, User, Project } from './types';
-import { saveUser } from './services/storageService';
+import { MoleculeState, Project } from './types';
+import { getProjects, saveProjects } from './services/storageService';
 
 const App: React.FC = () => {
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [molecule, setMolecule] = useState<MoleculeState>({
     smiles: 'CC(=O)Oc1ccccc1C(=O)O', // Aspirin
     analysis: null,
@@ -32,6 +31,7 @@ const App: React.FC = () => {
     initRDKit().then((rd) => {
       if (rd) setRdkitReady(true);
     });
+    setProjects(getProjects());
   }, []);
 
   const handleAnalysis = useCallback(async (smiles: string) => {
@@ -41,25 +41,23 @@ const App: React.FC = () => {
       const result = await analyzeMolecule(smiles);
       setMolecule(prev => ({ ...prev, analysis: result, loading: false }));
       
-      if (currentUser) {
-        const updatedUser = { ...currentUser };
-        const existingProj = updatedUser.projects.find(p => p.smiles === smiles);
-        if (!existingProj) {
-          updatedUser.projects.unshift({
-            id: crypto.randomUUID(),
-            name: result.name || 'Untitled Compound',
-            smiles,
-            analysis: result,
-            createdAt: Date.now()
-          });
-          setCurrentUser(updatedUser);
-          saveUser(updatedUser);
-        }
+      const existingProj = projects.find(p => p.smiles === smiles);
+      if (!existingProj) {
+        const newProject: Project = {
+          id: crypto.randomUUID(),
+          name: result.name || 'Untitled Compound',
+          smiles,
+          analysis: result,
+          createdAt: Date.now()
+        };
+        const updatedProjects = [newProject, ...projects];
+        setProjects(updatedProjects);
+        saveProjects(updatedProjects);
       }
     } catch (e: any) {
       setMolecule(prev => ({ ...prev, error: "Failed to analyze molecular structure.", loading: false }));
     }
-  }, [currentUser]);
+  }, [projects]);
 
   const handleVoiceCommand = useCallback(async (command: string) => {
     setIsProcessing(true);
@@ -79,10 +77,6 @@ const App: React.FC = () => {
     }
   }, [molecule.smiles, handleAnalysis]);
 
-  const handleLogout = () => {
-    setCurrentUser(null);
-  };
-
   const loadProject = (proj: Project) => {
     setMolecule({
       smiles: proj.smiles,
@@ -96,10 +90,6 @@ const App: React.FC = () => {
   const generateReport = () => {
     window.print();
   };
-
-  if (!currentUser) {
-    return <AuthOverlay onLogin={setCurrentUser} />;
-  }
 
   if (!rdkitReady) {
     return (
@@ -144,10 +134,7 @@ const App: React.FC = () => {
               <div className="h-4 w-px bg-slate-800"></div>
               <div className="flex items-center gap-3 bg-slate-800/50 px-3 py-1.5 rounded-full border border-slate-700">
                 <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
-                <span className="text-slate-200">@{currentUser.username}</span>
-                <button onClick={handleLogout} className="text-slate-500 hover:text-rose-400 transition-colors">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
-                </button>
+                <span className="text-slate-200 uppercase tracking-tighter">System Access: Active</span>
               </div>
             </div>
           </div>
@@ -160,13 +147,13 @@ const App: React.FC = () => {
         <aside className="w-80 border-r border-slate-800 bg-slate-900/30 overflow-y-auto custom-scrollbar hidden xl:block p-6 no-print">
           <div className="flex items-center justify-between mb-6">
             <h3 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Archive & Discovery</h3>
-            <span className="text-[10px] bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded border border-indigo-500/20">{currentUser.projects.length} Items</span>
+            <span className="text-[10px] bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded border border-indigo-500/20">{projects.length} Items</span>
           </div>
           <div className="space-y-3">
-            {currentUser.projects.length === 0 ? (
+            {projects.length === 0 ? (
               <p className="text-xs text-slate-600 italic">No saved investigations yet.</p>
             ) : (
-              currentUser.projects.map(proj => (
+              projects.map(proj => (
                 <button
                   key={proj.id}
                   onClick={() => loadProject(proj)}
@@ -278,7 +265,7 @@ const App: React.FC = () => {
                       molecule.analysis ? <div className="report-card"><SyntheticFlow steps={molecule.analysis.syntheticRoute} /></div> : <div className="h-64 flex items-center justify-center text-slate-600 italic">No pathway data available.</div>
                     )}
                     {tab === 'charts' && (
-                      molecule.analysis ? <div className="report-card"><PropertyCharts analysis={molecule.analysis} /></div> : <div className="h-64 flex items-center justify-center text-slate-600 italic">No profiling data available.</div>
+                      <div className="report-card"><PropertyCharts analysis={molecule.analysis} /></div>
                     )}
                     {tab === 'search' && (
                       <div className="no-print animate-in fade-in duration-500">
@@ -286,14 +273,14 @@ const App: React.FC = () => {
                           <svg className="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
                           Library Query Engine
                         </h3>
-                        <SearchPanel currentUser={currentUser} onSelect={loadProject} />
+                        <SearchPanel projects={projects} onSelect={loadProject} />
                       </div>
                     )}
                     {/* Ensure all major sections are included in print regardless of tab */}
                     <div className="print-only">
                        <SyntheticFlow steps={molecule.analysis?.syntheticRoute || []} />
                        <div className="mt-8">
-                         <PropertyCharts analysis={molecule.analysis!} />
+                         <PropertyCharts analysis={molecule.analysis} />
                        </div>
                     </div>
                   </>

@@ -2,8 +2,6 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { ChemicalAnalysis, VoiceCommandResult } from "../types";
 
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-
 const SYSTEM_PROMPT_ANALYSIS = `You are a world-class PhD Medicinal Chemist and Synthetic Organic Chemist. 
 Your task is to analyze molecular structures provided in SMILES format for drug discovery.
 You must provide:
@@ -20,6 +18,8 @@ Return JSON with fields: updatedSmiles, actionTaken, explanation.
 Be scientifically precise. Ensure the resulting SMILES is chemically valid.`;
 
 export const analyzeMolecule = async (smiles: string): Promise<ChemicalAnalysis> => {
+  // Create a new instance right before making an API call to ensure it always uses the most up-to-date API key.
+  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   const response = await ai.models.generateContent({
     model: 'gemini-3-pro-preview',
     contents: `Analyze this molecule for drug discovery: ${smiles}`,
@@ -74,6 +74,8 @@ export const analyzeMolecule = async (smiles: string): Promise<ChemicalAnalysis>
 };
 
 export const processVoiceCommand = async (smiles: string, command: string): Promise<VoiceCommandResult> => {
+  // Create a new instance right before making an API call to ensure it always uses the most up-to-date API key.
+  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   const response = await ai.models.generateContent({
     model: 'gemini-3-flash-preview',
     contents: `Current Molecule SMILES: ${smiles}\nUser Command: ${command}`,
