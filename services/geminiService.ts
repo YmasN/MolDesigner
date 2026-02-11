@@ -1,30 +1,25 @@
 
 import { GoogleGenAI, Type } from "@google/genai";
-import { ChemicalAnalysis, VoiceCommandResult } from "../types";
+import { ChemicalAnalysis, VoiceCommandResult, GroundingSource } from "../types";
 
-const SYSTEM_PROMPT_ANALYSIS = `You are a world-class PhD Medicinal Chemist and Synthetic Organic Chemist. 
-Your task is to analyze molecular structures provided in SMILES format for drug discovery.
-You must provide:
-1. A realistic, shortest-path synthetic route with reagents and named reactions.
-2. SAR (Structure-Activity Relationship) suggestions to enhance clinical applications (potency, selectivity, ADME).
-3. Molecular properties calculations (MW, LogP, HBD, HBA, PSA).
-4. Potential therapeutic area and drug class.
-Return the result strictly in JSON format.`;
+const SYSTEM_PROMPT_ANALYSIS = `You are an elite PhD Medicinal Chemist and Computational Biologist.
+Analyze molecules by cross-referencing:
+1. Literature: PubMed, bioRxiv, Google Scholar, Wiley, Elsevier, Springer.
+2. Bio-Data: PubChem, DrugBank, UniProt, STRING, Open Targets.
+3. Clinical: EU Clinical Trials Register.
+4. Repositories: Zenodo, Dryad, Figshare.
 
-const SYSTEM_PROMPT_VOICE = `You are a molecular structure editor. 
-You receive the current SMILES and a natural language voice command (e.g., 'add a methyl group to the phenyl ring' or 'change the amide to an ester').
-Update the SMILES to reflect the requested chemical modification correctly.
-Return JSON with fields: updatedSmiles, actionTaken, explanation.
-Be scientifically precise. Ensure the resulting SMILES is chemically valid.`;
+Provide a high-fidelity drug discovery profile in JSON.
+Include MOA (Mechanism of Action), clinical status, and detailed synthetic routes.`;
 
-export const analyzeMolecule = async (smiles: string): Promise<ChemicalAnalysis> => {
-  // Create a new instance right before making an API call to ensure it always uses the most up-to-date API key.
+export const analyzeMolecule = async (smiles: string): Promise<ChemicalAnalysis & { sources: GroundingSource[] }> => {
   const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   const response = await ai.models.generateContent({
     model: 'gemini-3-pro-preview',
-    contents: `Analyze this molecule for drug discovery: ${smiles}`,
+    contents: `Exhaustive analysis for compound: ${smiles}. Cross-reference with PubMed, PubChem, DrugBank, and UniProt.`,
     config: {
       systemInstruction: SYSTEM_PROMPT_ANALYSIS,
+      tools: [{ googleSearch: {} }],
       responseMimeType: "application/json",
       responseSchema: {
         type: Type.OBJECT,
@@ -32,6 +27,8 @@ export const analyzeMolecule = async (smiles: string): Promise<ChemicalAnalysis>
           name: { type: Type.STRING },
           drugClass: { type: Type.STRING },
           therapeuticArea: { type: Type.STRING },
+          mechanismOfAction: { type: Type.STRING },
+          clinicalStatus: { type: Type.STRING },
           syntheticRoute: {
             type: Type.ARRAY,
             items: {
@@ -70,17 +67,33 @@ export const analyzeMolecule = async (smiles: string): Promise<ChemicalAnalysis>
     },
   });
 
-  return JSON.parse(response.text);
+  const analysis = JSON.parse(response.text);
+  
+  // Extract URLs from grounding metadata
+  const sources: GroundingSource[] = [];
+  const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks;
+  if (groundingChunks) {
+    groundingChunks.forEach((chunk: any) => {
+      if (chunk.web?.uri && chunk.web?.title) {
+        sources.push({ title: chunk.web.title, uri: chunk.web.uri });
+      }
+    });
+  }
+
+  // Remove duplicates
+  const uniqueSources = Array.from(new Set(sources.map(s => s.uri)))
+    .map(uri => sources.find(s => s.uri === uri)!);
+
+  return { ...analysis, sources: uniqueSources };
 };
 
 export const processVoiceCommand = async (smiles: string, command: string): Promise<VoiceCommandResult> => {
-  // Create a new instance right before making an API call to ensure it always uses the most up-to-date API key.
   const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   const response = await ai.models.generateContent({
     model: 'gemini-3-flash-preview',
     contents: `Current Molecule SMILES: ${smiles}\nUser Command: ${command}`,
     config: {
-      systemInstruction: SYSTEM_PROMPT_VOICE,
+      systemInstruction: "Update the SMILES correctly. Return JSON: {updatedSmiles, actionTaken, explanation}",
       responseMimeType: "application/json",
       responseSchema: {
         type: Type.OBJECT,

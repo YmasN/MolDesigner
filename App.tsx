@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import MoleculeViewer from './components/MoleculeViewer';
 import Molecule3DViewer from './components/Molecule3DViewer';
 import VoiceInput from './components/VoiceInput';
@@ -8,8 +8,10 @@ import SyntheticFlow from './components/SyntheticFlow';
 import PropertyCharts from './components/PropertyCharts';
 import FeedbackModal from './components/FeedbackModal';
 import SearchPanel from './components/SearchPanel';
+import ResearchPanel from './components/ResearchPanel';
 import { initRDKit } from './services/rdkitService';
-import { analyzeMolecule, processVoiceCommand } from './services/geminiService';
+import { analyzeMolecule } from './services/geminiService';
+import { fetchChEMBLData } from './services/chemblService';
 import { MoleculeState, Project } from './types';
 import { getProjects, saveProjects } from './services/storageService';
 
@@ -22,10 +24,16 @@ const App: React.FC = () => {
     error: null,
   });
   const [viewMode, setViewMode] = useState<'2d' | '3d'>('2d');
-  const [tab, setTab] = useState<'analysis' | 'pathway' | 'charts' | 'search'>('analysis');
+  const [tab, setTab] = useState<'analysis' | 'research' | 'pathway' | 'charts' | 'search'>('analysis');
   const [isProcessing, setIsProcessing] = useState(false);
   const [rdkitReady, setRdkitReady] = useState(false);
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+
+  // Use ref for smiles to ensure the Live API always has the latest context
+  const smilesRef = useRef(molecule.smiles);
+  useEffect(() => {
+    smilesRef.current = molecule.smiles;
+  }, [molecule.smiles]);
 
   useEffect(() => {
     initRDKit().then((rd) => {
@@ -38,7 +46,16 @@ const App: React.FC = () => {
     if (!smiles) return;
     setMolecule(prev => ({ ...prev, loading: true, error: null }));
     try {
-      const result = await analyzeMolecule(smiles);
+      const [aiResult, chemblResult] = await Promise.all([
+        analyzeMolecule(smiles),
+        fetchChEMBLData(smiles)
+      ]);
+
+      const result = {
+        ...aiResult,
+        chemblInsights: chemblResult
+      };
+
       setMolecule(prev => ({ ...prev, analysis: result, loading: false }));
       
       const existingProj = projects.find(p => p.smiles === smiles);
@@ -55,27 +72,20 @@ const App: React.FC = () => {
         saveProjects(updatedProjects);
       }
     } catch (e: any) {
+      console.error(e);
       setMolecule(prev => ({ ...prev, error: "Failed to analyze molecular structure.", loading: false }));
     }
   }, [projects]);
 
-  const handleVoiceCommand = useCallback(async (command: string) => {
-    setIsProcessing(true);
-    try {
-      const result = await processVoiceCommand(molecule.smiles, command);
-      setMolecule(prev => ({ 
-        ...prev, 
-        smiles: result.updatedSmiles, 
-        error: null,
-        analysis: null
-      }));
-      handleAnalysis(result.updatedSmiles);
-    } catch (e: any) {
-      setMolecule(prev => ({ ...prev, error: "Failed to process voice command." }));
-    } finally {
-      setIsProcessing(false);
-    }
-  }, [molecule.smiles, handleAnalysis]);
+  const onUpdateMolecule = useCallback((newSmiles: string) => {
+    setMolecule(prev => ({ 
+      ...prev, 
+      smiles: newSmiles, 
+      error: null,
+      analysis: null
+    }));
+    handleAnalysis(newSmiles);
+  }, [handleAnalysis]);
 
   const loadProject = (proj: Project) => {
     setMolecule({
@@ -113,7 +123,7 @@ const App: React.FC = () => {
             </div>
             <div>
               <h1 className="text-2xl font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400">ChemiVoice</h1>
-              <p className="text-[10px] uppercase tracking-[0.3em] text-indigo-400 font-bold">Molecular Architect v5.0</p>
+              <p className="text-[10px] uppercase tracking-[0.3em] text-indigo-400 font-bold">Scientific Intel Integrated</p>
             </div>
           </div>
           
@@ -191,7 +201,7 @@ const App: React.FC = () => {
                 <div className="space-y-2">
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex justify-between">
                     <span>Target Molecular String</span>
-                    <span className="text-indigo-400">Lipinski-Validated</span>
+                    <span className="text-indigo-400">Live Architecture Active</span>
                   </label>
                   <input 
                     type="text" 
@@ -216,7 +226,11 @@ const App: React.FC = () => {
                 </div>
 
                 <div className="pt-6 border-t border-slate-800">
-                  <VoiceInput onCommand={handleVoiceCommand} isProcessing={isProcessing} />
+                  <VoiceInput 
+                    currentSmiles={smilesRef.current} 
+                    onUpdateMolecule={onUpdateMolecule} 
+                    isProcessing={molecule.loading} 
+                  />
                 </div>
               </div>
             </div>
@@ -224,24 +238,15 @@ const App: React.FC = () => {
             {/* Analysis & Advanced Visualization */}
             <div className="lg:col-span-7 flex flex-col gap-6 overflow-hidden">
               <div className="flex gap-4 p-1 bg-slate-900 border border-slate-800 rounded-xl flex-shrink-0 no-print">
-                {(['analysis', 'pathway', 'charts', 'search'] as const).map(t => (
+                {(['analysis', 'research', 'pathway', 'charts', 'search'] as const).map(t => (
                   <button
                     key={t}
                     onClick={() => setTab(t)}
-                    className={`flex-1 py-3 text-xs font-bold uppercase tracking-widest rounded-lg transition-all ${tab === t ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
+                    className={`flex-1 py-3 text-[10px] font-bold uppercase tracking-widest rounded-lg transition-all ${tab === t ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
                   >
-                    {t === 'analysis' ? 'Report' : t === 'pathway' ? 'Synthesis' : t === 'charts' ? 'Profiling' : 'Search'}
+                    {t === 'analysis' ? 'Report' : t === 'research' ? 'Research' : t === 'pathway' ? 'Synthesis' : t === 'charts' ? 'Profiling' : 'Search'}
                   </button>
                 ))}
-              </div>
-
-              {/* Print Only Header */}
-              <div className="print-only mb-12 border-b-2 border-slate-200 pb-6">
-                <h1 className="text-4xl font-black text-slate-900">ChemiVoice Molecular Intelligence Report</h1>
-                <p className="text-slate-500 mt-2 font-mono uppercase tracking-widest">Candidate ID: {molecule.analysis?.name || 'GEN-CHEM-ARCH-001'}</p>
-                <div className="mt-8">
-                  <MoleculeViewer smiles={molecule.smiles} />
-                </div>
               </div>
 
               <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 min-h-0">
@@ -252,8 +257,8 @@ const App: React.FC = () => {
                         <div className="absolute inset-0 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
                       </div>
                       <div className="text-center">
-                        <h3 className="text-xl font-bold text-slate-100">Synchronizing with AI Nodes</h3>
-                        <p className="text-sm text-slate-500">Mapping synthetic topologies and docking simulations...</p>
+                        <h3 className="text-xl font-bold text-slate-100">Synchronizing with Scientific Nodes</h3>
+                        <p className="text-sm text-slate-500">Crawling PubMed, DrugBank, and UniProt for verified evidence...</p>
                       </div>
                    </div>
                 ) : (
@@ -261,6 +266,9 @@ const App: React.FC = () => {
                     <div className={tab === 'analysis' ? 'block' : 'hidden md:print:block'}>
                       <AnalysisPanel analysis={molecule.analysis} />
                     </div>
+                    {tab === 'research' && (
+                      <ResearchPanel analysis={molecule.analysis} />
+                    )}
                     {tab === 'pathway' && (
                       molecule.analysis ? <div className="report-card"><SyntheticFlow steps={molecule.analysis.syntheticRoute} /></div> : <div className="h-64 flex items-center justify-center text-slate-600 italic">No pathway data available.</div>
                     )}
@@ -276,13 +284,6 @@ const App: React.FC = () => {
                         <SearchPanel projects={projects} onSelect={loadProject} />
                       </div>
                     )}
-                    {/* Ensure all major sections are included in print regardless of tab */}
-                    <div className="print-only">
-                       <SyntheticFlow steps={molecule.analysis?.syntheticRoute || []} />
-                       <div className="mt-8">
-                         <PropertyCharts analysis={molecule.analysis} />
-                       </div>
-                    </div>
                   </>
                 )}
               </div>

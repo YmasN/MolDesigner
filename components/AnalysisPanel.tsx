@@ -1,6 +1,7 @@
 
 import React from 'react';
 import { ChemicalAnalysis } from '../types';
+import ChEMBLInsights from './ChEMBLInsights';
 
 interface AnalysisPanelProps {
   analysis: ChemicalAnalysis | null;
@@ -19,6 +20,12 @@ const AnalysisPanel: React.FC<AnalysisPanelProps> = ({ analysis }) => {
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-500">
+      {/* ChEMBL Section (Primary for bioactivity) */}
+      <section>
+        <h3 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3 px-1">ChEMBL Intelligence</h3>
+        <ChEMBLInsights data={analysis.chemblInsights} />
+      </section>
+
       {/* Overview Card */}
       <section className="bg-slate-900 p-6 rounded-xl border border-slate-700 shadow-lg">
         <div className="flex justify-between items-start mb-4">

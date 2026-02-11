@@ -13,10 +13,33 @@ export interface SARSuggestion {
   expectedImpact: 'Higher Potency' | 'Lower Toxicity' | 'Better ADME' | 'Improved Solubility';
 }
 
+export interface ChEMBLActivity {
+  target: string;
+  type: string;
+  value: string;
+  units: string;
+  relation: string;
+}
+
+export interface ChEMBLData {
+  chemblId: string;
+  prefName?: string;
+  moleculeType?: string;
+  maxPhase?: number;
+  activities: ChEMBLActivity[];
+}
+
+export interface GroundingSource {
+  title: string;
+  uri: string;
+}
+
 export interface ChemicalAnalysis {
   name?: string;
   drugClass?: string;
   therapeuticArea?: string;
+  mechanismOfAction?: string;
+  clinicalStatus?: string;
   syntheticRoute: SyntheticStep[];
   sarInsights: SARSuggestion[];
   molecularProperties: {
@@ -26,6 +49,8 @@ export interface ChemicalAnalysis {
     hba: number;
     psa: number;
   };
+  chemblInsights?: ChEMBLData | null;
+  sources?: GroundingSource[];
 }
 
 export interface VoiceCommandResult {
@@ -58,13 +83,6 @@ export interface FeedbackEntry {
   timestamp: number;
 }
 
-export interface SearchState {
-  query: string;
-  results: Project[];
-  isSubstructure: boolean;
-}
-
-// Added User interface to fix import error in AuthOverlay.tsx
 export interface User {
   id: string;
   username: string;
